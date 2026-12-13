@@ -11,7 +11,7 @@ Telethon tabanlı, kullanıcının kendi cihazında çalışan kişisel Telegram
 ## Kurulum
 1. Telegram API bilgilerini https://my.telegram.org adresinden al.
 2. Depoyu cihazına indir.
-3. Termux'ta `bash install_termux.sh`; Windows'ta `install_windows.bat` çalıştır.
+3. Termux'ta `bash setup_termux.sh`; Windows PowerShell'de `setup_windows.ps1` çalıştır. Bu adımlar depoyu indirip bağımlılıkları kurar.
 4. `.env.example` dosyasını `.env` olarak kopyala ve `TG_API_ID`, `TG_API_HASH` değerlerini gir.
 5. `python main.py` (Windows: `py main.py`) çalıştır. İlk girişte Telegram telefon numarası, giriş kodu ve varsa 2FA parolası terminalde istenir. Bunları kimseyle paylaşma.
 6. İsteğe bağlı `OWNER_ID` alanı ile yalnızca kendi hesabında çalışmasını kilitle.
