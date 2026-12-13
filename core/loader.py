@@ -1,27 +1,17 @@
 from __future__ import annotations
-
-import ast
-import importlib.util
-import logging
-import re
-import sys
+import ast, importlib.util, inspect, logging, re, sys
 from pathlib import Path
 from urllib.parse import urlparse
-
 import aiohttp
 
 log = logging.getLogger("bozkurt.plugins")
 NAME = re.compile(r"^[a-zA-Z0-9_-]{1,48}$")
 ALLOWED_HOSTS = {"raw.githubusercontent.com", "gist.githubusercontent.com"}
 
-
 class PluginLoader:
-    """Local Python plugin loader. Plugins run with the user's account permissions."""
-
+    """Telethon plugin loader supporting setup/register/plugin entrypoints."""
     def __init__(self, client, registry, folder):
-        self.client = client
-        self.registry = registry
-        self.folder = Path(folder)
+        self.client, self.registry, self.folder = client, registry, Path(folder)
         self.modules = {}
         self.folder.mkdir(parents=True, exist_ok=True)
 
@@ -29,6 +19,14 @@ class PluginLoader:
     def _validate_name(name):
         if not NAME.fullmatch(name):
             raise ValueError("Geçersiz eklenti adı.")
+
+    @staticmethod
+    def validate_source(source, filename="<plugin>"):
+        tree = ast.parse(source, filename=filename)
+        funcs = {n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+        if not funcs.intersection({"setup", "register", "plugin"}):
+            raise TypeError("Telethon eklentisi setup(client, registry), setup(client), register(client) veya plugin(client) fonksiyonu sağlamalı.")
+        return tree
 
     async def load_all(self):
         for path in sorted(self.folder.glob("*.py")):
@@ -39,6 +37,18 @@ class PluginLoader:
             except Exception:
                 log.exception("Eklenti yüklenemedi: %s", path.name)
 
+    def _call_entry(self, fn):
+        if inspect.iscoroutinefunction(fn):
+            raise TypeError("Asenkron eklenti girişleri desteklenmiyor.")
+        params = [p for p in inspect.signature(fn).parameters.values()
+                  if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)]
+        if any(p.kind == p.VAR_POSITIONAL for p in inspect.signature(fn).parameters.values()) or len(params) >= 2:
+            fn(self.client, self.registry)
+        elif len(params) == 1:
+            fn(self.client)
+        else:
+            raise TypeError("Eklenti giriş fonksiyonu client parametresi almalı.")
+
     def load(self, name):
         self._validate_name(name)
         if name in self.modules:
@@ -47,9 +57,7 @@ class PluginLoader:
         if not path.is_file():
             raise FileNotFoundError(path)
         source = path.read_text(encoding="utf-8")
-        tree = ast.parse(source, filename=str(path))
-        if not any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == "setup" for n in tree.body):
-            raise TypeError("Eklenti setup(client, registry) fonksiyonunu içermeli.")
+        self.validate_source(source, str(path))
         module_name = f"bozkurt_ext_{name}"
         spec = importlib.util.spec_from_file_location(module_name, path)
         if spec is None or spec.loader is None:
@@ -59,7 +67,11 @@ class PluginLoader:
         try:
             spec.loader.exec_module(module)
             module.__bozkurt_source__ = source
-            module.setup(self.client, self.registry)
+            entry = next((getattr(module, n, None) for n in ("setup", "register", "plugin")
+                          if callable(getattr(module, n, None))), None)
+            if entry is None:
+                raise TypeError("setup/register/plugin giriş fonksiyonu bulunamadı.")
+            self._call_entry(entry)
         except Exception:
             self.registry.remove_plugin(name)
             sys.modules.pop(module_name, None)
@@ -75,18 +87,30 @@ class PluginLoader:
         try:
             teardown = getattr(module, "teardown", None)
             if callable(teardown):
-                teardown(self.client, self.registry)
+                self._call_teardown(teardown)
         finally:
             self.registry.remove_plugin(name)
             self.modules.pop(name, None)
             sys.modules.pop(module.__name__, None)
         return True
 
+    def _call_teardown(self, fn):
+        if inspect.iscoroutinefunction(fn):
+            raise TypeError("Asenkron teardown desteklenmiyor.")
+        params = [p for p in inspect.signature(fn).parameters.values()
+                  if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)]
+        if len(params) >= 2:
+            fn(self.client, self.registry)
+        elif len(params) == 1:
+            fn(self.client)
+        else:
+            fn()
+
     def reload(self, name):
         self._validate_name(name)
         path = self.folder / f"{name}.py"
         source = path.read_text(encoding="utf-8")
-        ast.parse(source, filename=str(path))
+        self.validate_source(source, str(path))
         was_loaded = name in self.modules
         old_source = getattr(self.modules.get(name), "__bozkurt_source__", None)
         if was_loaded:
@@ -115,13 +139,8 @@ class PluginLoader:
                 source = await response.text()
         if len(source.encode("utf-8")) > 200_000:
             raise ValueError("Eklenti 200 KB sınırını aşıyor.")
-        tree = ast.parse(source, filename=f"{name}.py")
-        if not any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == "setup" for n in tree.body):
-            raise ValueError("Eklenti setup(client, registry) fonksiyonunu içermeli.")
-
-        path = self.folder / f"{name}.py"
-        temp = self.folder / f".{name}.install.tmp"
-        backup = self.folder / f".{name}.backup.tmp"
+        self.validate_source(source, f"{name}.py")
+        path, temp, backup = (self.folder / f"{name}.py", self.folder / f".{name}.install.tmp", self.folder / f".{name}.backup.tmp")
         old_source = path.read_text(encoding="utf-8") if path.exists() else None
         was_loaded = name in self.modules
         try:
