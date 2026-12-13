@@ -14,11 +14,11 @@ def setup(client, registry):
         ".help — komut listesi",".plugins — yüklü eklentiler",
         ".load <ad> — yerel eklenti yükle",".unload <ad> — eklentiyi kaldır",
         ".reload <ad> — yeniden yükle",".install <ad> <raw-url> — HTTPS eklenti yükle"]
-        await event.edit("\\n".join(lines))
+        await event.edit("\n".join(lines))
 
     async def plugins_cmd(event):
         names=sorted(client.loader.modules)
-        await event.edit("🐺 Yüklü eklentiler:\\n"+("\\n".join("• "+n for n in names) if names else "Yok"))
+        await event.edit("🐺 Yüklü eklentiler:\n"+("\n".join("• "+n for n in names) if names else "Yok"))
 
     async def load_cmd(event):
         name=event.pattern_match.group(1)
@@ -43,10 +43,10 @@ def setup(client, registry):
             await event.edit(f"✅ {name} indirildi ve yüklendi. Yalnızca güvendiğin kaynaklardan eklenti kur.")
         except Exception as e: await event.edit(f"❌ Kurulum başarısız: {type(e).__name__}: {e}")
 
-    add(r"^\\.ping$", ping)
-    add(r"^\\.help$", help_cmd)
-    add(r"^\\.plugins$", plugins_cmd)
-    add(r"^\\.load\\s+(\\w[\\w-]{0,47})$", load_cmd)
-    add(r"^\\.unload\\s+(\\w[\\w-]{0,47})$", unload_cmd)
-    add(r"^\\.reload\\s+(\\w[\\w-]{0,47})$", reload_cmd)
-    add(r"^\\.install\\s+(\\w[\\w-]{0,47})\\s+(https://\\S+)$", install_cmd)
+    add(r"^\.ping$", ping)
+    add(r"^\.help$", help_cmd)
+    add(r"^\.plugins$", plugins_cmd)
+    add(r"^\.load\s+(\w[\w-]{0,47})$", load_cmd)
+    add(r"^\.unload\s+(\w[\w-]{0,47})$", unload_cmd)
+    add(r"^\.reload\s+(\w[\w-]{0,47})$", reload_cmd)
+    add(r"^\.install\s+(\w[\w-]{0,47})\s+(https://\S+)$", install_cmd)
