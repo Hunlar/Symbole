@@ -128,15 +128,17 @@ def setup(client, registry):
         except Exception as exc:
             await event.edit(f"❌ Kurulum başarısız: {type(exc).__name__}: {exc}")
 
-    async def plugin_file_handler(event):
+    async def install_replied_file(event):
+        if not event.is_reply:
+            await event.edit("❌ .ekle komutunu bir .py dosyasına yanıt olarak gönder.")
+            return
         message = await event.get_reply_message()
         if not message or not message.document:
-            await event.edit("❌ .ekle komutunu bir .py dosyasına yanıt vererek kullan.")
+            await event.edit("❌ Yanıtladığın mesaj bir dosya değil.")
             return
-        filename = next((getattr(a, "file_name", None) for a in (message.document.attributes or [])
-                         if getattr(a, "file_name", None)), None)
+        filename = next((getattr(a, "file_name", None) for a in (message.document.attributes or []) if getattr(a, "file_name", None)), None)
         if not filename or not filename.lower().endswith(".py"):
-            await event.edit("❌ Yanıtladığın dosya .py uzantılı olmalı.")
+            await event.edit("❌ Yalnızca .py uzantılı dosyalar kabul edilir.")
             return
         name = Path(filename).stem
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", name) or name.startswith("_"):
@@ -147,10 +149,10 @@ def setup(client, registry):
             return
         path = client.loader.folder / f"{name}.py"
         if path.exists() or name in client.loader.modules:
-            await event.edit(f"⚠️ {name} zaten mevcut; üzerine yazmadım.")
+            await event.edit(f"⚠️ {name} zaten mevcut; üzerine yazılmadı.")
             return
-        await event.edit(f"⏳ {filename} kontrol ediliyor...")
         temp = client.loader.folder / f".{name}.upload.tmp"
+        await event.edit(f"⏳ {filename} kontrol ediliyor...")
         try:
             data = await client.download_media(message, file=bytes)
             if not data or len(data) > 200_000:
@@ -158,7 +160,7 @@ def setup(client, registry):
             source = data.decode("utf-8-sig")
             tree = ast.parse(source, filename=filename)
             if not any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == "setup" for n in tree.body):
-                raise ValueError("Dosyada setup(client, registry) fonksiyonu bulunamadı.")
+                raise ValueError("setup(client, registry) fonksiyonu bulunamadı.")
             temp.write_text(source, encoding="utf-8")
             temp.replace(path)
             try:
@@ -169,10 +171,9 @@ def setup(client, registry):
             await event.edit(f"✅ {name} eklentisi kuruldu ve etkinleştirildi.")
         except Exception as exc:
             temp.unlink(missing_ok=True)
-            await event.edit(f"❌ Eklenti kurulamadı: {type(exc).__name__}: {exc}")
+            await event.edit(f"❌ Kurulum başarısız: {type(exc).__name__}: {exc}")
 
-    add(r"^\\.ekle$", plugin_file_handler)
-
+    add(r"^\\.ekle$", install_replied_file)
     add(r"^\.ping$", ping)
     add(r"^\.help$", help_cmd)
     add(r"^\.id$", id_cmd)
