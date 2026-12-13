@@ -51,7 +51,7 @@ def setup(client, registry):
         await event.edit(f"🐺 BOZKURT: Pong! {elapsed} ms")
 
     async def help_cmd(event):
-        await event.edit("\\n".join([
+        await event.edit("\n".join([
             "🐺 BOZKURT USER BOT", "🇹🇷 KIZIL SANCAK HACK TEAM", "",
             ".ping — bağlantı testi", ".help — komut listesi",
             ".id — sohbet ve kullanıcı kimlikleri", ".me — hesap bilgilerin",
@@ -67,14 +67,14 @@ def setup(client, registry):
         chat = await event.get_chat()
         sender = await event.get_sender()
         title = getattr(chat, "title", None) or getattr(chat, "first_name", None) or "-"
-        await event.edit(f"🆔 Sohbet ID: {event.chat_id}\\n👤 Kullanıcı ID: {getattr(sender, 'id', '-')}\\n💬 Sohbet: {title}")
+        await event.edit(f"🆔 Sohbet ID: {event.chat_id}\n👤 Kullanıcı ID: {getattr(sender, 'id', '-')}\n💬 Sohbet: {title}")
 
     async def me_cmd(event):
         me = await client.get_me()
         await event.edit(
-            "👤 Hesap Bilgileri\\n"
-            f"Ad: {me.first_name or '-'}\\nSoyad: {me.last_name or '-'}\\n"
-            f"Kullanıcı adı: @{me.username or '-'}\\nID: {me.id}\\n"
+            "👤 Hesap Bilgileri\n"
+            f"Ad: {me.first_name or '-'}\nSoyad: {me.last_name or '-'}\n"
+            f"Kullanıcı adı: @{me.username or '-'}\nID: {me.id}\n"
             f"Telefon: {me.phone or 'Gizli'}"
         )
 
@@ -94,7 +94,7 @@ def setup(client, registry):
 
     async def plugins_cmd(event):
         names = sorted(client.loader.modules)
-        await event.edit("🐺 Yüklü eklentiler:\\n" + ("\\n".join("• " + n for n in names) if names else "Yok"))
+        await event.edit("🐺 Yüklü eklentiler:\n" + ("\n".join("• " + n for n in names) if names else "Yok"))
 
     async def load_cmd(event):
         name = event.pattern_match.group(1)
@@ -180,17 +180,17 @@ def setup(client, registry):
         "basic", plugin_file_handler,
         events.NewMessage(outgoing=True, func=lambda e: bool(e.document))
     )
-    add(r"^\\.ping$", ping)
-    add(r"^\\.help$", help_cmd)
-    add(r"^\\.id$", id_cmd)
-    add(r"^\\.me$", me_cmd)
-    add(r"^\\.time$", time_cmd)
-    add(r"^\\.calc\\s+(.+)$", calc_cmd)
-    add(r"^\\.upper\\s+(.+)$", lambda e: transform(e, "upper"))
-    add(r"^\\.lower\\s+(.+)$", lambda e: transform(e, "lower"))
-    add(r"^\\.reverse\\s+(.+)$", lambda e: transform(e, "reverse"))
-    add(r"^\\.plugins$", plugins_cmd)
-    add(r"^\\.load\\s+([\\w-]{1,48})$", load_cmd)
-    add(r"^\\.unload\\s+([\\w-]{1,48})$", unload_cmd)
-    add(r"^\\.reload\\s+([\\w-]{1,48})$", reload_cmd)
-    add(r"^\\.install\\s+([\\w-]{1,48})\\s+(https://\\S+)$", install_cmd)
+    add(r"^\.ping$", ping)
+    add(r"^\.help$", help_cmd)
+    add(r"^\.id$", id_cmd)
+    add(r"^\.me$", me_cmd)
+    add(r"^\.time$", time_cmd)
+    add(r"^\.calc\s+(.+)$", calc_cmd)
+    add(r"^\.upper\s+(.+)$", lambda e: transform(e, "upper"))
+    add(r"^\.lower\s+(.+)$", lambda e: transform(e, "lower"))
+    add(r"^\.reverse\s+(.+)$", lambda e: transform(e, "reverse"))
+    add(r"^\.plugins$", plugins_cmd)
+    add(r"^\.load\s+([\w-]{1,48})$", load_cmd)
+    add(r"^\.unload\s+([\w-]{1,48})$", unload_cmd)
+    add(r"^\.reload\s+([\w-]{1,48})$", reload_cmd)
+    add(r"^\.install\s+([\w-]{1,48})\s+(https://\S+)$", install_cmd)
