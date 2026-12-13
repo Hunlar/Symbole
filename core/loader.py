@@ -21,6 +21,7 @@ class PluginLoader:
 
     def load(self,name):
         if not NAME.fullmatch(name): raise ValueError("Geçersiz eklenti adı")
+        if name in self.modules: raise RuntimeError("Eklenti zaten yüklü; önce .unload kullan.")
         path=self.folder/f"{name}.py"
         if not path.is_file(): raise FileNotFoundError(path)
         source=path.read_text(encoding="utf-8")
@@ -29,21 +30,24 @@ class PluginLoader:
         spec=importlib.util.spec_from_file_location(module_name,path)
         module=importlib.util.module_from_spec(spec)
         sys.modules[module_name]=module
-        module.__dict__["client"]=self.client
-        module.__dict__["registry"]=self.registry
-        spec.loader.exec_module(module)
-        if hasattr(module,"setup"): module.setup(self.client,self.registry)
+        try:
+            spec.loader.exec_module(module)
+            if hasattr(module,"setup"): module.setup(self.client,self.registry)
+        except Exception:
+            self.registry.remove_plugin(name)
+            sys.modules.pop(module_name,None)
+            raise
         self.modules[name]=module
         return True
 
     def unload(self,name):
         module=self.modules.pop(name,None)
         if module is None: return False
-        if hasattr(module,"teardown"): module.teardown(self.client,self.registry)
-        for key in list(self.registry.commands):
-            callback=self.registry.commands[key][1]
-            if getattr(callback,"__module__","")==module.__name__: self.registry.remove(key)
-        sys.modules.pop(module.__name__,None)
+        try:
+            if hasattr(module,"teardown"): module.teardown(self.client,self.registry)
+        finally:
+            self.registry.remove_plugin(name)
+            sys.modules.pop(module.__name__,None)
         return True
 
     async def install_url(self,name,url):
@@ -58,7 +62,8 @@ class PluginLoader:
                 source=await response.text()
         if len(source.encode("utf-8"))>200_000: raise ValueError("Eklenti 200 KB sınırını aşıyor.")
         ast.parse(source,filename=name)
-        (self.folder/f"{name}.py").write_text(source,encoding="utf-8")
-        self.unload(name)
+        path=self.folder/f"{name}.py"
+        if path.exists(): self.unload(name)
+        path.write_text(source,encoding="utf-8")
         self.load(name)
         return True
