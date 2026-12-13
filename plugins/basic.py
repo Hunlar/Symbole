@@ -173,7 +173,7 @@ def setup(client, registry):
             temp.unlink(missing_ok=True)
             await event.edit(f"❌ Kurulum başarısız: {type(exc).__name__}: {exc}")
 
-    add(r"^\\.ekle$", install_replied_file)
+    add(r"^\.ekle$", install_replied_file)
     add(r"^\.ping$", ping)
     add(r"^\.help$", help_cmd)
     add(r"^\.id$", id_cmd)
