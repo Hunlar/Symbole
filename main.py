@@ -29,7 +29,7 @@ async def main():
     me=await client.get_me()
     if os.getenv("OWNER_ID") and int(os.getenv("OWNER_ID")) != me.id:
         raise RuntimeError("Giriş yapılan hesap OWNER_ID ile eşleşmiyor.")
-    registry=CommandRegistry()
+    registry=CommandRegistry(client)
     loader=PluginLoader(client,registry,ROOT/"plugins")
     await loader.load_all()
     client.registry=registry
