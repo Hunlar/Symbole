@@ -58,6 +58,7 @@ class PluginLoader:
         sys.modules[module_name] = module
         try:
             spec.loader.exec_module(module)
+            module.__bozkurt_source__ = source
             module.setup(self.client, self.registry)
         except Exception:
             self.registry.remove_plugin(name)
