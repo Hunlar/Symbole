@@ -3,6 +3,7 @@ import ast, importlib.util, inspect, logging, re, sys
 from pathlib import Path
 from urllib.parse import urlparse
 import aiohttp
+from userbot.compat import activate as activate_legacy, deactivate as deactivate_legacy
 
 log = logging.getLogger("bozkurt.plugins")
 NAME = re.compile(r"^[a-zA-Z0-9_-]{1,48}$")
@@ -23,9 +24,8 @@ class PluginLoader:
     @staticmethod
     def validate_source(source, filename="<plugin>"):
         tree = ast.parse(source, filename=filename)
-        funcs = {n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
-        if not funcs.intersection({"setup", "register", "plugin"}):
-            raise TypeError("Telethon eklentisi setup(client, registry), setup(client), register(client) veya plugin(client) fonksiyonu sağlamalı.")
+        # Ultroid-style plugins register handlers through decorators at import time.
+        # Keep syntax validation here; load() verifies that handlers or an entrypoint exist.
         return tree
 
     async def load_all(self):
@@ -64,18 +64,22 @@ class PluginLoader:
             raise ImportError("Python eklenti yükleyicisi oluşturulamadı.")
         module = importlib.util.module_from_spec(spec)
         sys.modules[module_name] = module
+        token = activate_legacy(self.client, self.registry, name)
         try:
             spec.loader.exec_module(module)
             module.__bozkurt_source__ = source
             entry = next((getattr(module, n, None) for n in ("setup", "register", "plugin")
                           if callable(getattr(module, n, None))), None)
-            if entry is None:
-                raise TypeError("setup/register/plugin giriş fonksiyonu bulunamadı.")
-            self._call_entry(entry)
+            if entry is not None:
+                self._call_entry(entry)
+            elif not self.registry.handlers.get(name):
+                raise TypeError("Eklenti handler kaydetmedi; Ultroid dekoratörü veya setup(client, registry) gerekli.")
         except Exception:
             self.registry.remove_plugin(name)
             sys.modules.pop(module_name, None)
             raise
+        finally:
+            deactivate_legacy(token)
         self.modules[name] = module
         return True
 
