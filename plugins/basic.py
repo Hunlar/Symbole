@@ -158,9 +158,7 @@ def setup(client, registry):
             if not data or len(data) > 200_000:
                 raise ValueError("Dosya boş veya 200 KB sınırını aşıyor.")
             source = data.decode("utf-8-sig")
-            tree = ast.parse(source, filename=filename)
-            if not any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == "setup" for n in tree.body):
-                raise ValueError("setup(client, registry) fonksiyonu bulunamadı.")
+            client.loader.validate_source(source, filename)
             temp.write_text(source, encoding="utf-8")
             temp.replace(path)
             try:
