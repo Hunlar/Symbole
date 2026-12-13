@@ -34,7 +34,7 @@ async def main():
     await loader.load_all()
     client.registry=registry
     client.loader=loader
-    await send_startup(me, len(registry.commands))
+    await send_startup(me, len(loader.modules))
     log.info("BOZKURT USER BOT aktif: %s (%s)", me.username, me.id)
     try:
         await client.run_until_disconnected()
