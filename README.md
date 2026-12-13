@@ -1,5 +1,4 @@
-# 🐺 BOZKURT USER BOT
-**KIZIL SANCAK HACK TEAM**
+
 
 Telethon tabanlı, kullanıcının kendi cihazında çalışan kişisel Telegram userbot iskeleti.
 
