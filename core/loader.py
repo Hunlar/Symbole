@@ -1,69 +1,148 @@
 from __future__ import annotations
-import ast, importlib.util, logging, re, sys
+
+import ast
+import importlib.util
+import logging
+import re
+import sys
 from pathlib import Path
 from urllib.parse import urlparse
+
 import aiohttp
 
-log=logging.getLogger("bozkurt.plugins")
-NAME=re.compile(r"^[a-zA-Z0-9_-]{1,48}$")
+log = logging.getLogger("bozkurt.plugins")
+NAME = re.compile(r"^[a-zA-Z0-9_-]{1,48}$")
+ALLOWED_HOSTS = {"raw.githubusercontent.com", "gist.githubusercontent.com"}
+
 
 class PluginLoader:
-    def __init__(self,client,registry,folder):
-        self.client,self.registry,self.folder=client,registry,Path(folder)
-        self.modules={}
-        self.folder.mkdir(parents=True,exist_ok=True)
+    """Local Python plugin loader. Plugins run with the user's account permissions."""
+
+    def __init__(self, client, registry, folder):
+        self.client = client
+        self.registry = registry
+        self.folder = Path(folder)
+        self.modules = {}
+        self.folder.mkdir(parents=True, exist_ok=True)
+
+    @staticmethod
+    def _validate_name(name):
+        if not NAME.fullmatch(name):
+            raise ValueError("Geçersiz eklenti adı.")
 
     async def load_all(self):
         for path in sorted(self.folder.glob("*.py")):
-            if path.name.startswith("_"): continue
-            try: self.load(path.stem)
-            except Exception: log.exception("Eklenti yüklenemedi: %s",path.name)
+            if path.name.startswith("_"):
+                continue
+            try:
+                self.load(path.stem)
+            except Exception:
+                log.exception("Eklenti yüklenemedi: %s", path.name)
 
-    def load(self,name):
-        if not NAME.fullmatch(name): raise ValueError("Geçersiz eklenti adı")
-        if name in self.modules: raise RuntimeError("Eklenti zaten yüklü; önce .unload kullan.")
-        path=self.folder/f"{name}.py"
-        if not path.is_file(): raise FileNotFoundError(path)
-        source=path.read_text(encoding="utf-8")
-        ast.parse(source,filename=str(path))
-        module_name=f"bozkurt_ext_{name}"
-        spec=importlib.util.spec_from_file_location(module_name,path)
-        module=importlib.util.module_from_spec(spec)
-        sys.modules[module_name]=module
+    def load(self, name):
+        self._validate_name(name)
+        if name in self.modules:
+            raise RuntimeError("Eklenti zaten yüklü; önce .unload kullan.")
+        path = self.folder / f"{name}.py"
+        if not path.is_file():
+            raise FileNotFoundError(path)
+        source = path.read_text(encoding="utf-8")
+        tree = ast.parse(source, filename=str(path))
+        if not any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == "setup" for n in tree.body):
+            raise TypeError("Eklenti setup(client, registry) fonksiyonunu içermeli.")
+        module_name = f"bozkurt_ext_{name}"
+        spec = importlib.util.spec_from_file_location(module_name, path)
+        if spec is None or spec.loader is None:
+            raise ImportError("Python eklenti yükleyicisi oluşturulamadı.")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[module_name] = module
         try:
             spec.loader.exec_module(module)
-            if hasattr(module,"setup"): module.setup(self.client,self.registry)
+            module.setup(self.client, self.registry)
         except Exception:
             self.registry.remove_plugin(name)
-            sys.modules.pop(module_name,None)
+            sys.modules.pop(module_name, None)
             raise
-        self.modules[name]=module
+        self.modules[name] = module
         return True
 
-    def unload(self,name):
-        module=self.modules.pop(name,None)
-        if module is None: return False
+    def unload(self, name):
+        self._validate_name(name)
+        module = self.modules.get(name)
+        if module is None:
+            return False
         try:
-            if hasattr(module,"teardown"): module.teardown(self.client,self.registry)
+            teardown = getattr(module, "teardown", None)
+            if callable(teardown):
+                teardown(self.client, self.registry)
         finally:
             self.registry.remove_plugin(name)
-            sys.modules.pop(module.__name__,None)
+            self.modules.pop(name, None)
+            sys.modules.pop(module.__name__, None)
         return True
 
-    async def install_url(self,name,url):
-        if not NAME.fullmatch(name): raise ValueError("Geçersiz eklenti adı")
-        parsed=urlparse(url)
-        if parsed.scheme!="https" or parsed.hostname not in {"raw.githubusercontent.com","gist.githubusercontent.com"}:
-            raise ValueError("Yalnızca HTTPS raw.githubusercontent.com veya gist.githubusercontent.com adresleri kabul edilir.")
-        timeout=aiohttp.ClientTimeout(total=20)
+    def reload(self, name):
+        self._validate_name(name)
+        path = self.folder / f"{name}.py"
+        source = path.read_text(encoding="utf-8")
+        ast.parse(source, filename=str(path))
+        was_loaded = name in self.modules
+        old_source = getattr(self.modules.get(name), "__bozkurt_source__", None)
+        if was_loaded:
+            self.unload(name)
+        try:
+            return self.load(name)
+        except Exception:
+            if was_loaded and old_source:
+                path.write_text(old_source, encoding="utf-8")
+                try:
+                    self.load(name)
+                except Exception:
+                    log.exception("Önceki eklenti geri yüklenemedi: %s", name)
+            raise
+
+    async def install_url(self, name, url):
+        self._validate_name(name)
+        parsed = urlparse(url)
+        if parsed.scheme != "https" or parsed.hostname not in ALLOWED_HOSTS:
+            raise ValueError("Yalnızca HTTPS raw.githubusercontent.com veya gist.githubusercontent.com kabul edilir.")
+        timeout = aiohttp.ClientTimeout(total=20)
         async with aiohttp.ClientSession(timeout=timeout) as session:
-            async with session.get(url) as response:
-                if response.status!=200: raise RuntimeError(f"İndirme başarısız: HTTP {response.status}")
-                source=await response.text()
-        if len(source.encode("utf-8"))>200_000: raise ValueError("Eklenti 200 KB sınırını aşıyor.")
-        ast.parse(source,filename=name)
-        path=self.folder/f"{name}.py"
-        if path.exists(): self.unload(name)
-        path.write_text(source,encoding="utf-8")
-        self.load(name)
+            async with session.get(url, allow_redirects=False) as response:
+                if response.status != 200:
+                    raise RuntimeError(f"İndirme başarısız: HTTP {response.status}")
+                source = await response.text()
+        if len(source.encode("utf-8")) > 200_000:
+            raise ValueError("Eklenti 200 KB sınırını aşıyor.")
+        tree = ast.parse(source, filename=f"{name}.py")
+        if not any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == "setup" for n in tree.body):
+            raise ValueError("Eklenti setup(client, registry) fonksiyonunu içermeli.")
+
+        path = self.folder / f"{name}.py"
+        temp = self.folder / f".{name}.install.tmp"
+        backup = self.folder / f".{name}.backup.tmp"
+        old_source = path.read_text(encoding="utf-8") if path.exists() else None
+        was_loaded = name in self.modules
+        try:
+            temp.write_text(source, encoding="utf-8")
+            if old_source is not None:
+                backup.write_text(old_source, encoding="utf-8")
+            if was_loaded:
+                self.unload(name)
+            temp.replace(path)
+            self.load(name)
+        except Exception:
+            if old_source is None:
+                path.unlink(missing_ok=True)
+            else:
+                backup.replace(path)
+                if was_loaded:
+                    try:
+                        self.load(name)
+                    except Exception:
+                        log.exception("Önceki eklenti geri yüklenemedi: %s", name)
+            raise
+        finally:
+            temp.unlink(missing_ok=True)
+            backup.unlink(missing_ok=True)
         return True
