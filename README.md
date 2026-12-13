@@ -1,5 +1,3 @@
-# 🐺 BOZKURT USER BOT
-### 🇹🇷 KIZIL SANCAK HACK TEAM
 
 Telethon tabanlı, her kullanıcının kendi cihazında ve kendi Telegram hesabında çalışan modüler userbot. Oturum dosyası cihazdan dışarı gönderilmez.
 
