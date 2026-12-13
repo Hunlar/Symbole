@@ -68,8 +68,15 @@ class PluginLoader:
         try:
             spec.loader.exec_module(module)
             module.__bozkurt_source__ = source
-            entry = next((getattr(module, n, None) for n in ("setup", "register", "plugin")
-                          if callable(getattr(module, n, None))), None)
+            # Only treat functions defined by this plugin as entrypoints.
+            # Legacy plugins import userbot.events.register; that decorator must
+            # never be mistaken for the plugin's own register() entrypoint.
+            entry = next((
+                getattr(module, n, None)
+                for n in ("setup", "register", "plugin")
+                if callable(getattr(module, n, None))
+                and getattr(getattr(module, n, None), "__module__", None) == module.__name__
+            ), None)
             if entry is not None:
                 self._call_entry(entry)
             elif not self.registry.handlers.get(name):
