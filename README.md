@@ -56,6 +56,15 @@ Giriş kodunu, 2FA parolanı veya *.session dosyanı kimseye gönderme. Oturum d
 
 Komutlar varsayılan olarak yalnızca kendi gönderdiğin mesajlarda çalışır.
 
+
+## Telegram'dan dosya ile eklenti kurma
+1. Kurmak istediğin eklentinin `.py` dosyasını Telegram'da **Kayıtlı Mesajlar** sohbetine gönder.
+2. Gönderirken açıklama/caption alanına tam olarak `.plugin` yaz.
+3. Userbot dosyayı kontrol eder, `plugins/` klasörüne kaydeder ve yükler.
+4. Sonucu aynı mesajın üzerinde bildirir. `.plugins` komutuyla kontrol edebilirsin.
+
+Yalnızca kendi Kayıtlı Mesajlar sohbetine gönderilen, `.plugin` açıklamalı, en fazla 200 KB boyutundaki `.py` dosyaları işlenir. Dosya adı eklenti adı olarak kullanılır. Aynı isimde dosya varsa üzerine yazılmaz. Python eklentileri hesabının yetkileriyle çalışabildiğinden kodunu incelemeden kurma.
+
 ## Eklenti geliştirme
 plugins/ornek.py dosyası:
     from telethon import events
