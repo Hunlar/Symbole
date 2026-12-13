@@ -112,6 +112,21 @@ def setup(client, registry):
         except Exception as exc:
             await event.edit(f"❌ Kaldırılamadı: {type(exc).__name__}: {exc}")
 
+    async def delete_plugin_cmd(event):
+        name = event.pattern_match.group(1)
+        try:
+            client.loader._validate_name(name)
+            path = client.loader.folder / f"{name}.py"
+            if not path.is_file():
+                await event.edit(f"❌ {name} adlı eklenti dosyası bulunamadı.")
+                return
+            if name in client.loader.modules:
+                client.loader.unload(name)
+            path.unlink()
+            await event.edit(f"🗑️ {name} eklentisi kaldırıldı ve dosyası silindi.")
+        except Exception as exc:
+            await event.edit(f"❌ Silinemedi: {type(exc).__name__}: {exc}")
+
     async def reload_cmd(event):
         name = event.pattern_match.group(1)
         try:
@@ -185,4 +200,5 @@ def setup(client, registry):
     add(r"^\.load\s+([\w-]{1,48})$", load_cmd)
     add(r"^\.unload\s+([\w-]{1,48})$", unload_cmd)
     add(r"^\.reload\s+([\w-]{1,48})$", reload_cmd)
+    add(r"^\.sil\s+([\w-]{1,48})$", delete_plugin_cmd)
     add(r"^\.install\s+([\w-]{1,48})\s+(https://\S+)$", install_cmd)
