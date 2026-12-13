@@ -60,7 +60,7 @@ def setup(client, registry):
             ".reverse merhaba — metni ters çevir",
             ".plugins — yüklü eklentiler", ".load <ad> / .unload <ad> / .reload <ad>",
             ".install <ad> <raw-url> — HTTPS eklenti yükle",
-            "Dosyadan kurulum: .py dosyasını Kayıtlı Mesajlar'a .plugin açıklamasıyla gönder."
+            "Dosyadan kurulum: .py dosyasını Kayıtlı Mesajlar'a dosyaya yanıt verip .ekle yaz."
         ]))
 
     async def id_cmd(event):
@@ -129,30 +129,25 @@ def setup(client, registry):
             await event.edit(f"❌ Kurulum başarısız: {type(exc).__name__}: {exc}")
 
     async def plugin_file_handler(event):
-        # Only accept an explicitly marked .py attachment in the account's Saved Messages.
-        if not event.is_private or event.chat_id != (await client.get_me()).id:
+        message = await event.get_reply_message()
+        if not message or not message.document:
+            await event.edit("❌ .ekle komutunu bir .py dosyasına yanıt vererek kullan.")
             return
-        message = event.message
-        if (message.message or "").strip() != ".plugin" or not message.document:
-            return
-        filename = None
-        for attr in (message.document.attributes or []):
-            if getattr(attr, "file_name", None):
-                filename = attr.file_name
-                break
+        filename = next((getattr(a, "file_name", None) for a in (message.document.attributes or [])
+                         if getattr(a, "file_name", None)), None)
         if not filename or not filename.lower().endswith(".py"):
-            await event.edit("❌ Yalnızca .py uzantılı eklenti dosyalarını kabul ediyorum.")
+            await event.edit("❌ Yanıtladığın dosya .py uzantılı olmalı.")
             return
         name = Path(filename).stem
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", name) or name.startswith("_"):
-            await event.edit("❌ Dosya adı geçersiz. Harf, rakam, _ ve - kullan.")
+            await event.edit("❌ Dosya adı geçersiz.")
             return
         if message.document.size and message.document.size > 200_000:
             await event.edit("❌ Dosya 200 KB sınırını aşamaz.")
             return
         path = client.loader.folder / f"{name}.py"
         if path.exists() or name in client.loader.modules:
-            await event.edit(f"⚠️ {name} zaten mevcut. Önce .unload {name} ve dosyayı yönet.")
+            await event.edit(f"⚠️ {name} zaten mevcut; üzerine yazmadım.")
             return
         await event.edit(f"⏳ {filename} kontrol ediliyor...")
         temp = client.loader.folder / f".{name}.upload.tmp"
@@ -171,15 +166,13 @@ def setup(client, registry):
             except Exception:
                 path.unlink(missing_ok=True)
                 raise
-            await event.edit(f"✅ {name} dosyadan kuruldu ve etkinleştirildi. Kaynağını incelemeyi unutma.")
+            await event.edit(f"✅ {name} eklentisi kuruldu ve etkinleştirildi.")
         except Exception as exc:
             temp.unlink(missing_ok=True)
             await event.edit(f"❌ Eklenti kurulamadı: {type(exc).__name__}: {exc}")
 
-    registry.add_handler(
-        "basic", plugin_file_handler,
-        events.NewMessage(outgoing=True, func=lambda e: bool(e.document))
-    )
+    add(r"^\\.ekle$", plugin_file_handler)
+
     add(r"^\.ping$", ping)
     add(r"^\.help$", help_cmd)
     add(r"^\.id$", id_cmd)
